@@ -18,7 +18,7 @@ export default function SettingsForm({ email }: { email: string }) {
       )
     ) {
       startTransition(async () => {
-        const res = await deleteAccount()
+        const res = await deleteAccount(confirmText)
         if (res?.error) {
           alert(res.error)
         }

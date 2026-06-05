@@ -14,11 +14,9 @@ export default function DeleteProjectButton({ id }: { id: string }) {
       )
     ) {
       startTransition(async () => {
-        try {
-          await deleteProject(id)
-        } catch (err) {
-          const errMsg = err instanceof Error ? err.message : String(err)
-          alert('Fehler beim Löschen des Projekts: ' + errMsg)
+        const res = await deleteProject(id)
+        if (res?.error) {
+          alert('Fehler beim Löschen des Projekts: ' + res.error)
         }
       })
     }

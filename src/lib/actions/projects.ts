@@ -86,7 +86,7 @@ export async function deleteProject(id: string) {
   } = await supabase.auth.getUser()
 
   if (!user) {
-    throw new Error('Nicht authentifiziert.')
+    return { error: 'Nicht authentifiziert.' }
   }
 
   const { error } = await supabase
@@ -96,10 +96,11 @@ export async function deleteProject(id: string) {
     .eq('user_id', user.id)
 
   if (error) {
-    throw error
+    return { error: error.message }
   }
 
   revalidatePath('/projects')
   revalidatePath('/dashboard')
   revalidatePath('/entries')
+  return { success: true }
 }

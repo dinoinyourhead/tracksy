@@ -1,5 +1,5 @@
 import jsPDF from 'jspdf'
-import 'jspdf-autotable'
+import autoTable from 'jspdf-autotable'
 
 interface ExportEntry {
   started_at: string
@@ -53,8 +53,8 @@ export function exportToPdf(entries: ExportEntry[]) {
     ]
   })
 
-  // Generate Table
-  ;(doc as unknown as { autoTable: (options: unknown) => void }).autoTable({
+  // Generate Table using ESM import of autoTable
+  autoTable(doc, {
     startY: 32,
     head: headers,
     body: body,

@@ -38,6 +38,10 @@ export async function register(prevState: unknown, formData: FormData) {
     return { error: 'E-Mail und Passwort sind erforderlich.' }
   }
 
+  if (password.length < 8) {
+    return { error: 'Passwort muss mindestens 8 Zeichen lang sein.' }
+  }
+
   const headersList = await headers()
   const host = headersList.get('host')
   const protocol = headersList.get('x-forwarded-proto') || 'http'

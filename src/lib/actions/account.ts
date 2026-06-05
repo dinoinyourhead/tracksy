@@ -3,7 +3,11 @@
 import { createClient, createAdminClient } from '@/lib/supabase/server'
 import { redirect } from 'next/navigation'
 
-export async function deleteAccount() {
+export async function deleteAccount(confirmation: string) {
+  if (confirmation !== 'DELETE') {
+    return { error: 'Zur Bestätigung muss "DELETE" eingegeben werden.' }
+  }
+
   const supabase = await createClient()
   const {
     data: { user },

@@ -3,9 +3,11 @@ import { redirect } from 'next/navigation'
 import Link from 'next/link'
 import { Plus, Edit3, Clock, Calendar } from 'lucide-react'
 import TimerWidget from '@/components/entries/timer-widget'
+import ManualTrackingWidget from '@/components/entries/manual-tracking-widget'
 import EntryFilters from '@/components/entries/entry-filters'
 import ExportButtons from '@/components/entries/export-buttons'
 import DeleteEntryButton from '@/components/entries/delete-button'
+import FormattedDateTime from '@/components/ui/formatted-date-time'
 
 export const revalidate = 0 // Dynamic data, disable caching
 
@@ -55,17 +57,23 @@ export default async function EntriesPage({ searchParams }: PageProps) {
   const { project, category, range } = await searchParams
 
   // Fetch active timer (ended_at is null)
-  const { data: activeTimer } = await supabase
+  // Using limit(1) instead of maybeSingle() to avoid errors when race conditions
+  // cause multiple running timers (e.g. two tabs starting simultaneously)
+  const { data: activeTimers } = await supabase
     .from('time_entries')
     .select('id, started_at, note, project_id, category_id')
     .eq('user_id', user.id)
     .is('ended_at', null)
-    .maybeSingle()
+    .order('started_at', { ascending: false })
+    .limit(1)
+
+  const activeTimer = activeTimers?.[0] ?? null
 
   // Fetch projects list for filter selection (active only)
   const { data: dbProjects } = await supabase
     .from('projects')
     .select('id, name, color, icon')
+    .eq('user_id', user.id)
     .eq('is_archived', false)
     .order('name', { ascending: true })
 
@@ -73,6 +81,7 @@ export default async function EntriesPage({ searchParams }: PageProps) {
   const { data: dbCategories } = await supabase
     .from('categories')
     .select('id, name, color, icon')
+    .eq('user_id', user.id)
     .order('name', { ascending: true })
 
   // Build filtered time entries query
@@ -161,13 +170,20 @@ export default async function EntriesPage({ searchParams }: PageProps) {
         </div>
       </div>
 
-      {/* Timer widget */}
-      <TimerWidget
-        activeTimer={activeTimer}
-        projects={activeProjects}
-        categories={activeCategories}
-        userId={user.id}
-      />
+      {/* Tracking section */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
+        <div className="lg:col-span-2">
+          <ManualTrackingWidget projects={activeProjects} categories={activeCategories} />
+        </div>
+        <div className="lg:col-span-1">
+          <TimerWidget
+            activeTimer={activeTimer}
+            projects={activeProjects}
+            categories={activeCategories}
+            userId={user.id}
+          />
+        </div>
+      </div>
 
       {/* Filters section */}
       <EntryFilters projects={activeProjects} categories={activeCategories} />
@@ -210,11 +226,7 @@ export default async function EntriesPage({ searchParams }: PageProps) {
                         <div className="flex items-center gap-2">
                           <Calendar className="w-4 h-4 text-zinc-500" />
                           <span>
-                            {new Date(e.started_at).toLocaleDateString('de-DE', {
-                              day: '2-digit',
-                              month: '2-digit',
-                              year: 'numeric',
-                            })}
+                          <FormattedDateTime isoString={e.started_at} type="date" />
                           </span>
                         </div>
                       </td>
@@ -267,25 +279,23 @@ export default async function EntriesPage({ searchParams }: PageProps) {
                         )}
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap text-zinc-400">
-                        {new Date(e.started_at).toLocaleTimeString('de-DE', {
-                          hour: '2-digit',
-                          minute: '2-digit',
-                        })}{' '}
-                        -{' '}
-                        {e.ended_at
-                          ? new Date(e.ended_at).toLocaleTimeString('de-DE', {
-                              hour: '2-digit',
-                              minute: '2-digit',
-                            })
-                          : 'jetzt'}
+                        <FormattedDateTime isoString={e.started_at} type="time" endedIsoString={e.ended_at} />
                       </td>
                       <td className="px-6 py-4 text-right whitespace-nowrap">
-                        <div className="font-semibold text-zinc-150">
-                          {formatDuration(e.started_at, e.ended_at)}
-                        </div>
-                        <div className="text-xs text-zinc-500">
-                          {getDecimalHours(e.started_at, e.ended_at)} Std.
-                        </div>
+                        {isRunning ? (
+                          <div className="font-semibold text-indigo-400 animate-pulse">
+                            läuft...
+                          </div>
+                        ) : (
+                          <>
+                            <div className="font-semibold text-zinc-150">
+                              {formatDuration(e.started_at, e.ended_at)}
+                            </div>
+                            <div className="text-xs text-zinc-500">
+                              {getDecimalHours(e.started_at, e.ended_at)} Std.
+                            </div>
+                          </>
+                        )}
                       </td>
                       <td className="px-6 py-4 text-right whitespace-nowrap">
                         <div className="flex items-center justify-end gap-1.5">

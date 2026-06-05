@@ -3,11 +3,40 @@ import ChartDaily from '@/components/dashboard/chart-daily'
 import ChartByProject from '@/components/dashboard/chart-by-project'
 import ChartByCategory from '@/components/dashboard/chart-by-category'
 import { Calendar, Folder, Clock, BarChart3, PieChart } from 'lucide-react'
+import { createClient } from '@/lib/supabase/server'
+import { redirect } from 'next/navigation'
+import ManualTrackingWidget from '@/components/entries/manual-tracking-widget'
 
 export const revalidate = 0 // Dynamic data updates
 
 export default async function DashboardPage() {
+  const supabase = await createClient()
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
+
+  if (!user) {
+    redirect('/login')
+  }
+
+  // Fetch aggregation stats
   const data = await getDashboardData()
+
+  // Fetch active projects
+  const { data: dbProjects } = await supabase
+    .from('projects')
+    .select('id, name, color, icon')
+    .eq('is_archived', false)
+    .order('name', { ascending: true })
+
+  // Fetch categories
+  const { data: dbCategories } = await supabase
+    .from('categories')
+    .select('id, name, color, icon')
+    .order('name', { ascending: true })
+
+  const projects = dbProjects || []
+  const categories = dbCategories || []
 
   return (
     <div className="space-y-8">
@@ -19,6 +48,11 @@ export default async function DashboardPage() {
         </p>
       </div>
 
+      {/* Tracking section */}
+      <div>
+        <ManualTrackingWidget projects={projects} categories={categories} />
+      </div>
+
       {/* KPI Cards Grid */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-6">
         {/* KPI 7 Days */}
@@ -28,7 +62,7 @@ export default async function DashboardPage() {
               Letzte 7 Tage
             </span>
             <div className="text-3xl font-extrabold tracking-tight text-zinc-100">
-              {data.totalHours7d.toFixed(2)} h
+              {data.totalHours7d.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} h
             </div>
             <p className="text-zinc-500 text-xs font-medium">Geleistete Arbeitszeit</p>
           </div>
@@ -44,7 +78,7 @@ export default async function DashboardPage() {
               Letzte 30 Tage
             </span>
             <div className="text-3xl font-extrabold tracking-tight text-zinc-100">
-              {data.totalHours30d.toFixed(2)} h
+              {data.totalHours30d.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} h
             </div>
             <p className="text-zinc-500 text-xs font-medium">Gesamt-Arbeitszeit</p>
           </div>

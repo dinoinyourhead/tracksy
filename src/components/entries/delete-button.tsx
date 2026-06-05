@@ -10,11 +10,9 @@ export default function DeleteEntryButton({ id }: { id: string }) {
   const handleDelete = () => {
     if (confirm('Möchtest du diesen Zeiteintrag wirklich löschen?')) {
       startTransition(async () => {
-        try {
-          await deleteEntry(id)
-        } catch (err) {
-          const errMsg = err instanceof Error ? err.message : String(err)
-          alert('Fehler beim Löschen des Eintrags: ' + errMsg)
+        const res = await deleteEntry(id)
+        if (res?.error) {
+          alert('Fehler beim Löschen des Eintrags: ' + res.error)
         }
       })
     }

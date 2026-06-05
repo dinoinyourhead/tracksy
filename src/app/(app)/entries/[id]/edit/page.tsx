@@ -12,11 +12,20 @@ export default async function EditEntryPage({ params }: PageProps) {
   const { id } = await params
   const supabase = await createClient()
 
-  // Fetch time entry
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
+
+  if (!user) {
+    notFound()
+  }
+
+  // Fetch time entry with explicit user_id filter (defense-in-depth alongside RLS)
   const { data: entry, error } = await supabase
     .from('time_entries')
     .select('*')
     .eq('id', id)
+    .eq('user_id', user.id)
     .single()
 
   if (error || !entry) {
@@ -27,6 +36,7 @@ export default async function EditEntryPage({ params }: PageProps) {
   const { data: projects } = await supabase
     .from('projects')
     .select('id, name, color, icon')
+    .eq('user_id', user.id)
     .eq('is_archived', false)
     .order('name', { ascending: true })
 
@@ -34,6 +44,7 @@ export default async function EditEntryPage({ params }: PageProps) {
   const { data: categories } = await supabase
     .from('categories')
     .select('id, name, color, icon')
+    .eq('user_id', user.id)
     .order('name', { ascending: true })
 
   return (

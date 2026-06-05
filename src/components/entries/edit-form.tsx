@@ -4,7 +4,8 @@ import { useActionState, useState } from 'react'
 import Link from 'next/link'
 import { updateEntry } from '@/lib/actions/entries'
 import { useFormStatus } from 'react-dom'
-import { Loader2, ArrowLeft, Save } from 'lucide-react'
+import { Loader2, ArrowLeft, Save, Clock } from 'lucide-react'
+import RadialTimePicker from '@/components/ui/radial-time-picker'
 
 interface Project {
   id: string
@@ -39,7 +40,7 @@ function SubmitButton() {
     <button
       type="submit"
       disabled={pending}
-      className="flex items-center gap-2 py-2.5 px-5 rounded-xl bg-primary hover:bg-indigo-600 text-white font-medium text-sm shadow-md shadow-indigo-500/10 hover:shadow-indigo-500/20 active:scale-[0.98] transition-all disabled:opacity-50 disabled:pointer-events-none"
+      className="flex items-center gap-2 py-2.5 px-5 rounded-xl bg-primary hover:bg-indigo-650 text-white font-semibold text-sm shadow-md shadow-indigo-500/10 hover:shadow-indigo-500/20 active:scale-[0.98] transition-all disabled:opacity-50 disabled:pointer-events-none cursor-pointer"
     >
       {pending ? (
         <Loader2 className="w-4 h-4 animate-spin" />
@@ -55,19 +56,70 @@ function SubmitButton() {
 
 export default function EditEntryForm({ entry, projects, categories }: EditEntryFormProps) {
   const updateEntryWithId = updateEntry.bind(null, entry.id)
-  const [state, formAction] = useActionState(updateEntryWithId, null)
 
-  const getISOStringForInput = (isoString: string | null) => {
-    if (!isoString) return ''
-    const date = new Date(isoString)
-    const tzOffset = date.getTimezoneOffset() * 60000
-    return new Date(date.getTime() - tzOffset).toISOString().slice(0, 16)
+  // Extract local date and local 24h time parts from UTC ISO strings
+  const getLocalDateAnd24hTime = (isoString: string | null) => {
+    if (!isoString) return { date: '', time: '' }
+    const dateObj = new Date(isoString)
+    const pad = (n: number) => String(n).padStart(2, '0')
+    
+    const year = dateObj.getFullYear()
+    const month = pad(dateObj.getMonth() + 1)
+    const day = pad(dateObj.getDate())
+    const hours = pad(dateObj.getHours())
+    const minutes = pad(Math.round(dateObj.getMinutes() / 15) * 15 % 60)
+    
+    return {
+      date: `${year}-${month}-${day}`,
+      time: `${hours}:${minutes}`
+    }
   }
 
-  const [startedAt, setStartedAt] = useState(getISOStringForInput(entry.started_at))
-  const [endedAt, setEndedAt] = useState(
-    getISOStringForInput(entry.ended_at || new Date().toISOString())
-  )
+  const startLocal = getLocalDateAnd24hTime(entry.started_at)
+  const endLocal = getLocalDateAnd24hTime(entry.ended_at || new Date().toISOString())
+
+  const [date, setDate] = useState(startLocal.date)
+  const [startedAtTime, setStartedAtTime] = useState(startLocal.time)
+  const [endedAtTime, setEndedAtTime] = useState(endLocal.time)
+  const [projectId, setProjectId] = useState(entry.project_id || '')
+  const [categoryId, setCategoryId] = useState(entry.category_id || '')
+
+  // Popover toggle states
+  const [showStartPicker, setShowStartPicker] = useState(false)
+  const [showEndPicker, setShowEndPicker] = useState(false)
+
+  // Local component-to-UTC assembly
+  const assembleDateTimeToISO = (dateStr: string, timeStr: string) => {
+    const [year, month, day] = dateStr.split('-').map(Number)
+    const [hour, minute] = timeStr.split(':').map(Number)
+    const dateObj = new Date(year, month - 1, day, hour, minute)
+    return dateObj.toISOString()
+  }
+
+  const [state, formAction] = useActionState(async (prevState: unknown, formData: FormData) => {
+    // Project selection validation
+    const selectedProj = formData.get('projectId') as string
+    if (!selectedProj) {
+      return { error: 'Bitte wähle ein Projekt aus.' }
+    }
+
+    try {
+      const startISO = assembleDateTimeToISO(date, startedAtTime)
+      const endISO = assembleDateTimeToISO(date, endedAtTime)
+
+      if (new Date(startISO) > new Date(endISO)) {
+        return { error: 'Die Startzeit muss vor der Endzeit liegen.' }
+      }
+
+      formData.set('startedAt', startISO)
+      formData.set('endedAt', endISO)
+      formData.set('redirectPath', '/entries') // Redirect to /entries list on success
+    } catch {
+      return { error: 'Fehler beim Formatieren der Uhrzeiten.' }
+    }
+
+    return await updateEntryWithId(prevState, formData)
+  }, null)
 
   return (
     <div className="space-y-6 max-w-xl">
@@ -106,7 +158,7 @@ export default function EditEntryForm({ entry, projects, categories }: EditEntry
               name="note"
               type="text"
               defaultValue={entry.note}
-              className="w-full px-4 py-3 rounded-lg border border-border bg-zinc-900/50 text-foreground focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent transition-all placeholder:text-zinc-600 text-sm"
+              className="w-full px-4 py-3 rounded-xl border border-border bg-zinc-900/50 text-foreground focus:outline-none focus:ring-2 focus:ring-primary transition-all placeholder:text-zinc-650 text-sm font-medium"
               placeholder="z.B. Besprechung"
             />
           </div>
@@ -115,15 +167,18 @@ export default function EditEntryForm({ entry, projects, categories }: EditEntry
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="space-y-2">
               <label htmlFor="projectId" className="block text-sm font-medium text-zinc-300">
-                Projekt
+                Projekt <span className="text-red-500">*</span>
               </label>
               <select
                 id="projectId"
                 name="projectId"
-                defaultValue={entry.project_id || ''}
-                className="w-full px-3 py-3 rounded-lg border border-border bg-zinc-900/50 text-foreground focus:outline-none focus:ring-2 focus:ring-primary text-sm font-medium cursor-pointer"
+                value={projectId}
+                onChange={(e) => setProjectId(e.target.value)}
+                className="w-full px-3 py-3 rounded-xl border border-border bg-zinc-900/50 text-foreground focus:outline-none focus:ring-2 focus:ring-primary text-sm font-medium cursor-pointer"
               >
-                <option value="">-- Keins --</option>
+                {projects.length !== 1 && (
+                  <option value="">-- Projekt wählen --</option>
+                )}
                 {projects.map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.icon} {p.name}
@@ -139,8 +194,9 @@ export default function EditEntryForm({ entry, projects, categories }: EditEntry
               <select
                 id="categoryId"
                 name="categoryId"
-                defaultValue={entry.category_id || ''}
-                className="w-full px-3 py-3 rounded-lg border border-border bg-zinc-900/50 text-foreground focus:outline-none focus:ring-2 focus:ring-primary text-sm font-medium cursor-pointer"
+                value={categoryId}
+                onChange={(e) => setCategoryId(e.target.value)}
+                className="w-full px-3 py-3 rounded-xl border border-border bg-zinc-900/50 text-foreground focus:outline-none focus:ring-2 focus:ring-primary text-sm font-medium cursor-pointer"
               >
                 <option value="">-- Keine --</option>
                 {categories.map((c) => (
@@ -152,36 +208,48 @@ export default function EditEntryForm({ entry, projects, categories }: EditEntry
             </div>
           </div>
 
-          {/* Start & End Date Inputs */}
+          {/* Date Selector */}
+          <div className="space-y-2">
+            <label htmlFor="date" className="block text-sm font-medium text-zinc-300">
+              Datum
+            </label>
+            <input
+              id="date"
+              type="date"
+              value={date}
+              onChange={(e) => setDate(e.target.value)}
+              className="w-full px-4 py-3 rounded-xl border border-border bg-zinc-900/50 text-foreground focus:outline-none focus:ring-2 focus:ring-primary transition-all text-sm font-medium cursor-pointer"
+            />
+          </div>
+
+          {/* Start & End Time Buttons */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="space-y-2">
-              <label htmlFor="startedAt" className="block text-sm font-medium text-zinc-300">
+              <label className="block text-sm font-medium text-zinc-300">
                 Startzeit
               </label>
-              <input
-                id="startedAt"
-                name="startedAt"
-                type="datetime-local"
-                required
-                value={startedAt}
-                onChange={(e) => setStartedAt(e.target.value)}
-                className="w-full px-4 py-2.5 rounded-lg border border-border bg-zinc-900/50 text-foreground focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent transition-all text-sm font-medium cursor-pointer"
-              />
+              <button
+                type="button"
+                onClick={() => setShowStartPicker(true)}
+                className="w-full flex items-center justify-center gap-2 px-4 py-3 border border-border bg-zinc-900/50 rounded-xl hover:bg-zinc-800/50 text-zinc-150 text-sm font-bold font-mono transition-colors"
+              >
+                <Clock className="w-4 h-4 text-zinc-500" />
+                <span>{startedAtTime} Uhr</span>
+              </button>
             </div>
 
             <div className="space-y-2">
-              <label htmlFor="endedAt" className="block text-sm font-medium text-zinc-300">
+              <label className="block text-sm font-medium text-zinc-300">
                 Endzeit
               </label>
-              <input
-                id="endedAt"
-                name="endedAt"
-                type="datetime-local"
-                required
-                value={endedAt}
-                onChange={(e) => setEndedAt(e.target.value)}
-                className="w-full px-4 py-2.5 rounded-lg border border-border bg-zinc-900/50 text-foreground focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent transition-all text-sm font-medium cursor-pointer"
-              />
+              <button
+                type="button"
+                onClick={() => setShowEndPicker(true)}
+                className="w-full flex items-center justify-center gap-2 px-4 py-3 border border-border bg-zinc-900/50 rounded-xl hover:bg-zinc-800/50 text-zinc-150 text-sm font-bold font-mono transition-colors"
+              >
+                <Clock className="w-4 h-4 text-zinc-500" />
+                <span>{endedAtTime} Uhr</span>
+              </button>
             </div>
           </div>
 
@@ -197,6 +265,24 @@ export default function EditEntryForm({ entry, projects, categories }: EditEntry
           </div>
         </form>
       </div>
+
+      {/* Start Time Radial Picker Popover */}
+      <RadialTimePicker
+        isOpen={showStartPicker}
+        onClose={() => setShowStartPicker(false)}
+        value={startedAtTime}
+        onChange={setStartedAtTime}
+        label="Startzeit wählen"
+      />
+
+      {/* End Time Radial Picker Popover */}
+      <RadialTimePicker
+        isOpen={showEndPicker}
+        onClose={() => setShowEndPicker(false)}
+        value={endedAtTime}
+        onChange={setEndedAtTime}
+        label="Endzeit wählen"
+      />
     </div>
   )
 }

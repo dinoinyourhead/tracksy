@@ -14,11 +14,9 @@ export default function DeleteCategoryButton({ id }: { id: string }) {
       )
     ) {
       startTransition(async () => {
-        try {
-          await deleteCategory(id)
-        } catch (err) {
-          const errMsg = err instanceof Error ? err.message : String(err)
-          alert('Fehler beim Löschen der Kategorie: ' + errMsg)
+        const res = await deleteCategory(id)
+        if (res?.error) {
+          alert('Fehler beim Löschen der Kategorie: ' + res.error)
         }
       })
     }

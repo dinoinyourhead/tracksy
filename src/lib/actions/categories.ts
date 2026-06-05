@@ -83,7 +83,7 @@ export async function deleteCategory(id: string) {
   } = await supabase.auth.getUser()
 
   if (!user) {
-    throw new Error('Nicht authentifiziert.')
+    return { error: 'Nicht authentifiziert.' }
   }
 
   const { error } = await supabase
@@ -93,10 +93,11 @@ export async function deleteCategory(id: string) {
     .eq('user_id', user.id)
 
   if (error) {
-    throw error
+    return { error: error.message }
   }
 
   revalidatePath('/categories')
   revalidatePath('/dashboard')
   revalidatePath('/entries')
+  return { success: true }
 }

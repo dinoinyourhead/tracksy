@@ -3,7 +3,7 @@
 import { useState, useEffect, useTransition } from 'react'
 import { startTimer, stopTimer } from '@/lib/actions/entries'
 import { createClient } from '@/lib/supabase/client'
-import { Play, Square, Loader2 } from 'lucide-react'
+import { Play, Square, Clock } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 
 interface Project {
@@ -95,7 +95,6 @@ export default function TimerWidget({ activeTimer, projects, categories, userId 
           filter: `user_id=eq.${userId}`,
         },
         () => {
-          // Trigger route data refresh
           router.refresh()
         }
       )
@@ -108,11 +107,9 @@ export default function TimerWidget({ activeTimer, projects, categories, userId 
 
   const handleStart = () => {
     startTransition(async () => {
-      try {
-        await startTimer(projectId || null, categoryId || null, note)
-      } catch (err) {
-        const errMsg = err instanceof Error ? err.message : String(err)
-        alert('Fehler beim Starten des Timers: ' + errMsg)
+      const res = await startTimer(projectId || null, categoryId || null, note)
+      if (res?.error) {
+        alert('Fehler beim Starten des Timers: ' + res.error)
       }
     })
   }
@@ -120,107 +117,112 @@ export default function TimerWidget({ activeTimer, projects, categories, userId 
   const handleStop = () => {
     if (!activeTimer) return
     startTransition(async () => {
-      try {
-        await stopTimer(activeTimer.id)
-      } catch (err) {
-        const errMsg = err instanceof Error ? err.message : String(err)
-        alert('Fehler beim Stoppen des Timers: ' + errMsg)
+      const res = await stopTimer(activeTimer.id)
+      if (res?.error) {
+        alert('Fehler beim Stoppen des Timers: ' + res.error)
       }
     })
   }
 
   return (
-    <div className={`glass rounded-2xl p-5 border transition-all duration-300 ${
+    <div className={`glass rounded-2xl p-5 border transition-all duration-300 flex flex-col justify-between h-full min-h-[296px] ${
       activeTimer 
         ? 'border-indigo-500/30 bg-indigo-950/5 shadow-lg shadow-indigo-500/5' 
         : 'border-border/60'
     }`}>
-      <div className="flex flex-col lg:flex-row items-center gap-4">
+      {/* Header */}
+      <div className="flex items-center gap-2 border-b border-border/30 pb-2.5">
+        <Clock className="w-5 h-5 text-indigo-400" />
+        <h3 className="text-sm font-bold text-zinc-200">Live-Zeiterfassung</h3>
+        <span className="text-[10px] text-zinc-500 font-semibold bg-zinc-800/60 border border-border/40 px-2 py-0.5 rounded-full ml-auto">
+          Timer
+        </span>
+      </div>
+
+      {/* Input Fields Stack */}
+      <div className="space-y-3.5 py-3 flex-1 flex flex-col justify-center">
         {/* Note input */}
-        <div className="w-full lg:flex-1">
+        <div className="space-y-1.5">
+          <label className="block text-xs font-semibold text-zinc-400 uppercase tracking-wider">
+            Beschreibung / Notiz
+          </label>
           <input
             type="text"
             value={note}
             onChange={(e) => setNote(e.target.value)}
             disabled={!!activeTimer || isPending}
             placeholder={activeTimer ? 'Timer läuft...' : 'Woran arbeitest du gerade?'}
-            className="w-full px-4 py-3 rounded-xl border border-border bg-zinc-900/30 text-foreground focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent transition-all placeholder:text-zinc-600 text-sm font-medium"
+            className="w-full px-3.5 py-2.5 rounded-xl border border-border bg-zinc-900/30 text-foreground focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent transition-all placeholder:text-zinc-650 text-xs font-medium"
           />
         </div>
 
-        {/* Project Selector */}
-        <div className="w-full sm:w-1/2 lg:w-48">
-          <select
-            value={projectId}
-            onChange={(e) => setProjectId(e.target.value)}
-            disabled={!!activeTimer || isPending}
-            className="w-full px-3 py-3 rounded-xl border border-border bg-zinc-900/40 text-foreground focus:outline-none focus:ring-2 focus:ring-primary text-sm font-medium cursor-pointer"
-          >
-            <option value="">-- Projekt wählen --</option>
-            {projects.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.icon} {p.name}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        {/* Category Selector */}
-        <div className="w-full sm:w-1/2 lg:w-48">
-          <select
-            value={categoryId}
-            onChange={(e) => setCategoryId(e.target.value)}
-            disabled={!!activeTimer || isPending}
-            className="w-full px-3 py-3 rounded-xl border border-border bg-zinc-900/40 text-foreground focus:outline-none focus:ring-2 focus:ring-primary text-sm font-medium cursor-pointer"
-          >
-            <option value="">-- Kategorie wählen --</option>
-            {categories.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.icon} {c.name}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        {/* Display Timer or Actions */}
-        <div className="flex items-center justify-between w-full lg:w-auto gap-5 border-t lg:border-t-0 border-border/40 pt-4 lg:pt-0">
-          {/* Ticking time output */}
-          <div className="font-mono text-2xl font-bold tracking-wider text-zinc-100 min-w-[110px] text-center">
-            {elapsedTime}
+        {/* Dropdowns Grid */}
+        <div className="grid grid-cols-2 gap-3">
+          <div className="space-y-1.5">
+            <label className="block text-xs font-semibold text-zinc-400 uppercase tracking-wider">
+              Projekt
+            </label>
+            <select
+              value={projectId}
+              onChange={(e) => setProjectId(e.target.value)}
+              disabled={!!activeTimer || isPending}
+              className="w-full px-2 py-2.5 rounded-xl border border-border bg-zinc-900/40 text-foreground focus:outline-none focus:ring-2 focus:ring-primary text-xs font-semibold cursor-pointer"
+            >
+              <option value="">-- Projekt wählen --</option>
+              {projects.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.icon} {p.name}
+                </option>
+              ))}
+            </select>
           </div>
 
-          {activeTimer ? (
-            <button
-              onClick={handleStop}
-              disabled={isPending}
-              className="flex items-center justify-center gap-2 py-3 px-6 rounded-xl bg-destructive hover:bg-red-600 text-white font-semibold text-sm shadow-md shadow-red-500/10 hover:shadow-red-500/20 active:scale-[0.98] transition-all cursor-pointer disabled:opacity-50"
+          <div className="space-y-1.5">
+            <label className="block text-xs font-semibold text-zinc-400 uppercase tracking-wider">
+              Kategorie
+            </label>
+            <select
+              value={categoryId}
+              onChange={(e) => setCategoryId(e.target.value)}
+              disabled={!!activeTimer || isPending}
+              className="w-full px-2 py-2.5 rounded-xl border border-border bg-zinc-900/40 text-foreground focus:outline-none focus:ring-2 focus:ring-primary text-xs font-semibold cursor-pointer"
             >
-              {isPending ? (
-                <Loader2 className="w-4 h-4 animate-spin" />
-              ) : (
-                <>
-                  <Square className="w-4 h-4 fill-white" />
-                  <span>Stoppen</span>
-                </>
-              )}
-            </button>
-          ) : (
-            <button
-              onClick={handleStart}
-              disabled={isPending}
-              className="flex items-center justify-center gap-2 py-3 px-6 rounded-xl bg-primary hover:bg-indigo-600 text-white font-semibold text-sm shadow-md shadow-indigo-500/10 hover:shadow-indigo-500/20 active:scale-[0.98] transition-all cursor-pointer disabled:opacity-50"
-            >
-              {isPending ? (
-                <Loader2 className="w-4 h-4 animate-spin" />
-              ) : (
-                <>
-                  <Play className="w-4 h-4 fill-white" />
-                  <span>Starten</span>
-                </>
-              )}
-            </button>
-          )}
+              <option value="">-- Kategorie wählen --</option>
+              {categories.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.icon} {c.name}
+                </option>
+              ))}
+            </select>
+          </div>
         </div>
+      </div>
+
+      {/* Action Row */}
+      <div className="flex items-center justify-between pt-3.5 border-t border-border/20 mt-1">
+        <div className="font-mono text-xl font-bold tracking-wider text-zinc-100 bg-zinc-900/40 border border-border/40 px-3.5 py-1.5 rounded-xl">
+          {elapsedTime}
+        </div>
+
+        {activeTimer ? (
+          <button
+            onClick={handleStop}
+            disabled={isPending}
+            className="flex items-center justify-center gap-2 py-2.5 px-5 rounded-xl bg-destructive hover:bg-red-650 text-white font-semibold text-xs shadow-md shadow-red-500/10 hover:shadow-red-500/20 active:scale-[0.98] transition-all cursor-pointer disabled:opacity-50"
+          >
+            <Square className="w-3.5 h-3.5 fill-white" />
+            <span>Stoppen</span>
+          </button>
+        ) : (
+          <button
+            onClick={handleStart}
+            disabled={isPending}
+            className="flex items-center justify-center gap-2 py-2.5 px-5 rounded-xl bg-primary hover:bg-indigo-650 text-white font-semibold text-xs shadow-md shadow-indigo-500/10 hover:shadow-indigo-500/20 active:scale-[0.98] transition-all cursor-pointer disabled:opacity-50"
+          >
+            <Play className="w-3.5 h-3.5 fill-white" />
+            <span>Starten</span>
+          </button>
+        )}
       </div>
     </div>
   )
